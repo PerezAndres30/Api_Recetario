@@ -10,13 +10,14 @@ import { aSesion, type UsuarioGuardado } from "../lib/sesion";
 
 // POST /register  (público; solo migra likes anónimos con X-Visitor-Token firmado por el servidor)
 export const handler = withErrors(async (event) => {
-  const { nombre, correo, password } = parseBody(event, registroInput);
+  const { nombre, correo, password, rol } = parseBody(event, registroInput);
 
   const usuario: UsuarioGuardado = {
     correo,
     usuarioId: randomUUID(),
     nombre,
     passwordHash: await hashPassword(password),
+    rol: rol ?? "COCINERO",
     creadaEn: new Date().toISOString(),
   };
 

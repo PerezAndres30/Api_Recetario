@@ -26,6 +26,11 @@ Parameters:
     Default: dev
     AllowedValues: [dev, prod]
     Description: Ambiente de despliegue
+  FcmServiceAccountJson:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: JSON completo de la cuenta de servicio Firebase para FCM HTTP v1 (opcional)
 
 Globals:
   Function:
@@ -39,6 +44,9 @@ Globals:
         USUARIOS_TABLE: !Ref UsuariosTable
         LIKES_TABLE: !Ref LikesTable
         FAVORITOS_TABLE: !Ref FavoritosTable
+        CONTACTO_TABLE: !Ref ContactoTable
+        DISPOSITIVOS_TABLE: !Ref DispositivosTable
+        FCM_SERVICE_ACCOUNT_JSON: !Ref FcmServiceAccountJson
         JWT_SECRET: !Ref JwtSecret
         CLOUDINARY_CLOUD_NAME: !Ref CloudinaryCloudName
         CLOUDINARY_API_KEY: !Ref CloudinaryApiKey
@@ -78,9 +86,44 @@ Resources:
       AttributeDefinitions:
         - AttributeName: correo
           AttributeType: S
+        - AttributeName: usuarioId
+          AttributeType: S
       KeySchema:
         - AttributeName: correo
           KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: usuarioId-index
+          KeySchema:
+            - AttributeName: usuarioId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  ContactoTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: contactoId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: contactoId
+          KeyType: HASH
+
+  DispositivosTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: fcmToken
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: fcmToken
+          KeyType: RANGE
 
   LikesTable:
     Type: AWS::DynamoDB::Table
@@ -435,6 +478,90 @@ Resources:
         Target: es2022
         Sourcemap: true
         EntryPoints: [src/handlers/login.ts]
+
+  PerfilObtenerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: perfilObtener.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /users/me
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/perfilObtener.ts]
+
+  ContactoCrearFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: contactoCrear.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /contact
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/contactoCrear.ts]
+
+  FcmRegistrarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: fcmRegistrar.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /notificaciones/token
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/fcmRegistrar.ts]
+
+  FcmDesasociarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: fcmDesasociar.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /notificaciones/token
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/fcmDesasociar.ts]
 
 Outputs:
   ApiUrl:

@@ -118,6 +118,10 @@ export function aRespuesta(
 }
 
 // ------------------------------------------------------------------ Auth
+export const ROLES_USUARIO = ["COCINERO", "EXPLORADOR"] as const;
+export type RolUsuario = (typeof ROLES_USUARIO)[number];
+export const rolSchema = z.enum(ROLES_USUARIO);
+
 export const registroInput = z.object({
   nombre: z.string().trim().min(1, "El nombre es obligatorio").max(100),
   correo: z.string().trim().toLowerCase().email("El correo no es válido").max(254),
@@ -125,9 +129,28 @@ export const registroInput = z.object({
     .string()
     .min(8, "La contraseña debe tener al menos 8 caracteres")
     .max(128, "La contraseña es demasiado larga"),
+  rol: rolSchema.optional(),
 });
 
 export const loginInput = z.object({
   correo: z.string().trim().toLowerCase().email("El correo no es válido"),
   password: z.string().min(1, "La contraseña es obligatoria"),
+});
+
+// -------------------------------------------------------------- Contacto
+export const contactoInput = z.object({
+  nombre: z.string().trim().min(2, "El nombre es obligatorio").max(120),
+  correo: z.string().trim().toLowerCase().email("El correo no es válido").max(160),
+  asunto: z.string().trim().min(3, "El asunto es obligatorio").max(150),
+  mensaje: z.string().trim().min(10, "El mensaje debe tener al menos 10 caracteres").max(2000),
+});
+
+// ------------------------------------------------------------------- FCM
+export const fcmTokenInput = z.object({
+  token: z.string().trim().min(10, "El token FCM no es válido").max(512),
+  plataforma: z.enum(["ANDROID", "IOS", "WEB"]).default("ANDROID"),
+});
+
+export const fcmEliminarInput = z.object({
+  token: z.string().trim().min(10).max(512).optional(),
 });

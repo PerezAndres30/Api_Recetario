@@ -1,5 +1,6 @@
 import { crearToken } from "./jwt";
 import type { ResultadoMigracionLikes } from "./likes";
+import type { RolUsuario } from "./schema";
 
 /** Usuario tal como se guarda en DynamoDB (tabla de usuarios, clave: correo). */
 export interface UsuarioGuardado {
@@ -7,7 +8,17 @@ export interface UsuarioGuardado {
   usuarioId: string;
   nombre: string;
   passwordHash: string;
+  rol?: RolUsuario;
   creadaEn: string;
+}
+
+export function aPerfil(u: UsuarioGuardado) {
+  return {
+    id: u.usuarioId,
+    nombre: u.nombre,
+    correo: u.correo,
+    rol: u.rol ?? ("COCINERO" as const),
+  };
 }
 
 export interface MigracionLikesResumen {
@@ -26,7 +37,7 @@ export function aSesion(
 ) {
   const base = {
     token: crearToken(u.usuarioId),
-    usuario: { id: u.usuarioId, nombre: u.nombre, correo: u.correo },
+    usuario: aPerfil(u),
   };
   if (!migracion?.intento) return base;
 
