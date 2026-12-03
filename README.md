@@ -2,7 +2,7 @@
 
 API REST serverless para la app de recetas en Kotlin.
 
-**Stack:** TypeScript (Node.js 22) · AWS SAM · API Gateway (HTTP API) · Lambda (arm64) · DynamoDB (usuarios y recetas) · Cloudinary (fotos)
+**Stack:** TypeScript (Node.js 22) · AWS SAM · API Gateway (HTTP API, HTTPS) · Lambda (arm64) · DynamoDB · Cloudinary (fotos) · Firebase Admin SDK (notificaciones push)
 
 ```
 App Kotlin ──► API Gateway ──► Lambda (valida el token) ──► DynamoDB
@@ -330,3 +330,60 @@ sam logs --stack-name recetario-api --tail        # ver el error real de cualqui
 ```
 
 Usa la misma plantilla en cada despliegue (`template.yaml` o `template-learner-lab.yaml`) y la misma `JwtSecret`. Un `404` en una ruta de este README significa que el stack aún no la tiene; un `500` suele ser una variable de entorno o tabla ausente (revisa los logs).
+
+## Documentación de la API (Swagger / OpenAPI y Postman)
+
+- [`docs/openapi.yaml`](docs/openapi.yaml): especificación **OpenAPI 3.0** con todos los endpoints, esquemas, roles y errores.
+  Se puede abrir en [Swagger Editor](https://editor.swagger.io) (File → Import file) o con cualquier visor OpenAPI.
+- [`docs/Recetario-API.postman_collection.json`](docs/Recetario-API.postman_collection.json): colección de **Postman** lista para importar.
+  Usa las variables `baseUrl`, `token`, `visitorToken`, `recetaId`, `autorId` y `fcmToken`. Al ejecutar *Iniciar sesión*
+  o *Registrar usuario* guarda el `token`; al ejecutar *Crear receta* guarda el `recetaId`. Cada request verifica el código HTTP esperado.
+- `npm test` valida la especificación y comprueba que **documenta exactamente las rutas desplegadas** en `template.yaml`
+  (y que `template-learner-lab.yaml` expone las mismas), para que la documentación no se desfase del código.
+
+## Dispositivos y notificaciones push (FCM)
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| POST | `/devices` | Token (cualquier rol) | Registra el token FCM del dispositivo al iniciar sesión. Body: `{ token, plataforma? }` (`ANDROID` por defecto) |
+| DELETE | `/devices` | Token (cualquier rol) | Desasocia el dispositivo al cerrar sesión: `?token=<fcm>` (o `{ "token": "…" }` en el cuerpo) elimina solo ese; sin token elimina todos los del usuario |
+
+`/notificaciones/token` sigue funcionando como alias de `/devices` (obsoleto) para no romper versiones anteriores de la app.
+
+**Eventos de negocio que disparan una notificación** (se envían con **Firebase Admin SDK** desde las Lambdas; la app nunca recibe credenciales):
+
+| Evento | Destinatario | `data` de la notificación | Canal Android |
+|---|---|---|---|
+| Alguien da like a una receta | Autor de la receta (si no es el mismo usuario) | `{ tipo: "LIKE", recetaId }` | `likes` |
+| Un cocinero publica una receta (`POST /recetas`) | Cada seguidor del cocinero | `{ tipo: "NUEVA_RECETA", recetaId }` | `recomendaciones` |
+
+La app debe usar `tipo` y `recetaId` para abrir la pantalla correspondiente al tocar la notificación. Los tokens que FCM reporta como
+caducados o inválidos se desasocian automáticamente. Un fallo de FCM **nunca** interrumpe la acción principal (el like o la receta se guardan igual).
+
+### Configurar Firebase en el servidor
+
+1. En la consola de Firebase: *Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada* (descarga un JSON).
+2. Pasa **todo el JSON** como parámetro `FcmServiceAccountJson` al desplegar (no se guarda en Git ni en `samconfig.toml`):
+
+```bash
+sam deploy --parameter-overrides JwtSecret="<clave>" CloudinaryCloudName="<cuenta>" CloudinaryApiKey="<api key>" \
+  CloudinaryApiSecret="<api secret>" FcmServiceAccountJson="$(cat cuenta-de-servicio.json)"
+```
+
+3. Sin ese parámetro la API funciona igual y simplemente no envía notificaciones.
+
+> El JSON de la cuenta de servicio nunca debe estar en el repositorio de la app Android ni en este repositorio.
+> Las variables de entorno de una Lambda admiten 4 KB en total: el JSON de Firebase (~2.4 KB) cabe, pero deja poco margen para variables nuevas.
+
+## Cobertura de la rúbrica (API REST, FCM y backend)
+
+| Requisito | Dónde está |
+|---|---|
+| API propia desplegada con HTTPS y base de datos en el servidor | API Gateway HTTP API (HTTPS) + DynamoDB; `template.yaml` / `template-learner-lab.yaml` |
+| JWT y autorización por rol en cada endpoint protegido (401/403) | `src/lib/jwt.ts`, `src/lib/permisos.ts`; `COCINERO` gestiona recetas, `EXPLORADOR` solo lectura |
+| JSON consistente y códigos HTTP correctos | `withErrors` en `src/lib/http.ts`: `{ error }` y `detalles` en 400; 201/204 donde corresponde |
+| Endpoints mínimos: auth, users/me, contact, devices, CRUD | `/register`, `/login`, `/users/me`, `/contact`, `/devices`, `/recetas…` |
+| Documentación Swagger/OpenAPI o Postman | `docs/openapi.yaml` y `docs/Recetario-API.postman_collection.json` |
+| Dispositivo se registra al iniciar sesión y se desasocia al cerrarla | `POST` / `DELETE /devices` |
+| Notificación enviada con Firebase Admin SDK ante un evento de negocio real | `src/lib/fcm.ts`; likes y publicación de recetas a seguidores |
+| Cuenta de servicio fuera de la app | Solo parámetro `NoEcho` de SAM → variable de entorno de la Lambda |

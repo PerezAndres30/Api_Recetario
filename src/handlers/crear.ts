@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLE } from "../lib/clients";
+import { enviarNotificacionFcm, fcmConfigurado } from "../lib/fcm";
 import { HttpError, json, parseBody, withErrors } from "../lib/http";
 import { exigirCocinero } from "../lib/permisos";
 import { buscarReceta } from "../lib/recetas";
+import { listarSeguidoresIds } from "../lib/seguimiento";
 import { buscarUsuarioPorId } from "../lib/usuarios";
 import { aRespuesta, crearInput, type Receta } from "../lib/schema";
 
@@ -54,5 +56,31 @@ export const handler = withErrors(async (event) => {
     throw err;
   }
 
+  await avisarSeguidores(receta);
+
   return json(201, aRespuesta(receta, userId, { leDiLike: false, esFavorito: false }));
 });
+
+/**
+ * Evento de negocio: un cocinero publica una receta -> push a quienes lo siguen.
+ * Nunca interrumpe la creación: cualquier fallo de notificación se registra y se ignora.
+ */
+async function avisarSeguidores(receta: Receta): Promise<void> {
+  if (!fcmConfigurado()) return;
+  try {
+    const seguidores = await listarSeguidoresIds(receta.userId);
+    await Promise.allSettled(
+      seguidores.map((seguidorId) =>
+        enviarNotificacionFcm(
+          seguidorId,
+          `${receta.autorNombre ?? "Un cocinero que sigues"} publicó una receta`,
+          receta.titulo,
+          { recetaId: receta.recetaId, tipo: "NUEVA_RECETA" },
+          "recomendaciones",
+        ),
+      ),
+    );
+  } catch (err) {
+    console.warn("No se pudo avisar a los seguidores", err);
+  }
+}

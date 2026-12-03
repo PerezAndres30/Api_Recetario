@@ -21,6 +21,7 @@ export const handler = withErrors(async (event) => {
           "¡Nuevo me gusta en tu receta!",
           `A alguien le gustó "${receta.titulo}"`,
           { recetaId: receta.recetaId, tipo: "LIKE" },
+          "likes",
         );
       }
     } catch {

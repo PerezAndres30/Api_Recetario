@@ -1,8 +1,8 @@
-import { desasociarTokenFcm } from "../lib/fcm";
+import { desasociarTokenFcm } from "../lib/dispositivos";
 import { getUserId, json, parseBody, withErrors } from "../lib/http";
 import { fcmEliminarInput } from "../lib/schema";
 
-// DELETE /notificaciones/token  (requiere Bearer JWT; si no viene token en body/query desasocia todos)
+// DELETE /devices  (alias: /notificaciones/token)  (requiere Bearer JWT; si no viene token en body/query desasocia todos)
 export const handler = withErrors(async (event) => {
   const userId = getUserId(event);
   const queryToken = event.queryStringParameters?.token?.trim();

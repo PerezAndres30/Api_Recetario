@@ -30,7 +30,7 @@ Parameters:
     Type: String
     NoEcho: true
     Default: ""
-    Description: JSON completo de la cuenta de servicio Firebase para FCM HTTP v1 (opcional)
+    Description: JSON completo de la cuenta de servicio Firebase para Firebase Admin SDK (opcional; solo vive en el servidor)
 
 Globals:
   Function:
@@ -253,6 +253,8 @@ Resources:
     Properties:
       CodeUri: .
       Handler: crear.handler
+      MemorySize: 512
+      Timeout: 20
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
       Events:
         Http:
@@ -359,6 +361,8 @@ Resources:
     Properties:
       CodeUri: .
       Handler: likeDar.handler
+      MemorySize: 512
+      Timeout: 20
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
       Events:
         Http:
@@ -642,6 +646,12 @@ Resources:
             ApiId: !Ref Api
             Path: /notificaciones/token
             Method: POST
+        HttpDevices:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /devices
+            Method: POST
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -662,6 +672,12 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Path: /notificaciones/token
+            Method: DELETE
+        HttpDevices:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /devices
             Method: DELETE
     Metadata:
       BuildMethod: esbuild
