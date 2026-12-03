@@ -363,14 +363,20 @@ caducados o inválidos se desasocian automáticamente. Un fallo de FCM **nunca**
 ### Configurar Firebase en el servidor
 
 1. En la consola de Firebase: *Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada* (descarga un JSON).
-2. Pasa **todo el JSON** como parámetro `FcmServiceAccountJson` al desplegar (no se guarda en Git ni en `samconfig.toml`):
+2. Conviértelo a base64 (una sola línea, sin comillas que escapar; también se acepta el JSON tal cual):
+
+```bash
+node -e "console.log(Buffer.from(JSON.stringify(require('./cuenta-de-servicio.json'))).toString('base64'))"
+```
+
+3. Pásalo como parámetro `FcmServiceAccountJson` al desplegar (no se guarda en Git ni en `samconfig.toml`):
 
 ```bash
 sam deploy --parameter-overrides JwtSecret="<clave>" CloudinaryCloudName="<cuenta>" CloudinaryApiKey="<api key>" \
-  CloudinaryApiSecret="<api secret>" FcmServiceAccountJson="$(cat cuenta-de-servicio.json)"
+  CloudinaryApiSecret="<api secret>" FcmServiceAccountJson="<base64 del paso 2>"
 ```
 
-3. Sin ese parámetro la API funciona igual y simplemente no envía notificaciones.
+4. Sin ese parámetro la API funciona igual y simplemente no envía notificaciones.
 
 > El JSON de la cuenta de servicio nunca debe estar en el repositorio de la app Android ni en este repositorio.
 > Las variables de entorno de una Lambda admiten 4 KB en total: el JSON de Firebase (~2.4 KB) cabe, pero deja poco margen para variables nuevas.

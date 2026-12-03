@@ -128,6 +128,11 @@ describe("Dispositivos y notificaciones push (FCM con Firebase Admin SDK)", () =
     expect(credencial.credential.privateKey).toContain("\nabc\n");
   });
 
+  it("acepta la cuenta de servicio codificada en base64", () => {
+    process.env.FCM_SERVICE_ACCOUNT_JSON = Buffer.from(CUENTA).toString("base64");
+    expect(fcmConfigurado()).toBe(true);
+  });
+
   it("desasocia automáticamente los tokens que FCM reporta como caducados", async () => {
     process.env.FCM_SERVICE_ACCOUNT_JSON = CUENTA;
     tokens.add("token-vigente-0001");

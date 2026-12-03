@@ -23,7 +23,9 @@ function leerCuentaDeServicio(): ServiceAccount | null {
   const bruto = process.env.FCM_SERVICE_ACCOUNT_JSON?.trim();
   if (!bruto) return null;
   try {
-    const cuenta = JSON.parse(bruto) as Partial<ServiceAccount>;
+    // Acepta el JSON tal cual o codificado en base64 (más fácil de pasar por la línea de comandos).
+    const texto = bruto.startsWith("{") ? bruto : Buffer.from(bruto, "base64").toString("utf8");
+    const cuenta = JSON.parse(texto) as Partial<ServiceAccount>;
     if (!cuenta.project_id || !cuenta.client_email || !cuenta.private_key) return null;
     return cuenta as ServiceAccount;
   } catch {
