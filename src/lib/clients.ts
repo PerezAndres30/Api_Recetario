@@ -10,6 +10,8 @@ export const TABLE = process.env.TABLE_NAME as string; // recetas
 export const USUARIOS_TABLE = process.env.USUARIOS_TABLE as string;
 export const LIKES_TABLE = process.env.LIKES_TABLE as string;
 export const FAVORITOS_TABLE = process.env.FAVORITOS_TABLE as string;
+export const CONTACTOS_TABLE = process.env.CONTACTOS_TABLE as string;
+export const DISPOSITIVOS_TABLE = process.env.DISPOSITIVOS_TABLE as string;
 
 /** Índice secundario de la tabla de recetas y favoritos: relaciona por recetaId. */
 export const INDICE_RECETA_ID = "recetaId-index";

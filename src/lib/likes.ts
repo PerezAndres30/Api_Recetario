@@ -19,6 +19,7 @@ import {
   normalizarLikesCount,
   type ActorTipo,
   type LikeItem,
+  type Receta,
 } from "./schema";
 
 export const LOCK_MIGRACION_RECETA_ID = "__MIGRACION_LOCK__";
@@ -87,12 +88,13 @@ async function borrarLikeSilencioso(recetaId: string, actorKey: string): Promise
  * - Reintenta conflictos transitorios y devuelve 409 si persisten.
  * - Solo trata como idempotente un ConditionalCheckFailed específico de clave ya existente.
  */
-export async function darLikeAtomico(
+/** `creado` es false si el like ya existía (idempotente): sirve para no repetir notificaciones push. */
+export async function darLikeDetallado(
   recetaId: string,
   actorKey: string,
   actorTipo: ActorTipo,
   opciones?: OpcionesReintentoBatch,
-): Promise<EstadoLikeReceta> {
+): Promise<{ estado: EstadoLikeReceta; creado: boolean; receta: Receta }> {
   const receta = await buscarReceta(recetaId);
   if (!receta) throw new HttpError(404, "Receta no encontrada");
 
@@ -130,9 +132,13 @@ export async function darLikeAtomico(
 
     const actualizado = await buscarReceta(recetaId);
     return {
-      recetaId,
-      likesCount: normalizarLikesCount(actualizado?.likesCount ?? normalizarLikesCount(receta.likesCount) + 1),
-      leDiLike: true,
+      estado: {
+        recetaId,
+        likesCount: normalizarLikesCount(actualizado?.likesCount ?? normalizarLikesCount(receta.likesCount) + 1),
+        leDiLike: true,
+      },
+      creado: true,
+      receta,
     };
   } catch (err) {
     if (err instanceof TransactionCanceledException) {
@@ -143,9 +149,9 @@ export async function darLikeAtomico(
         const actual = await buscarReceta(recetaId);
         if (!actual) throw new HttpError(404, "Receta no encontrada");
         return {
-          recetaId,
-          likesCount: normalizarLikesCount(actual.likesCount),
-          leDiLike: true,
+          estado: { recetaId, likesCount: normalizarLikesCount(actual.likesCount), leDiLike: true },
+          creado: false,
+          receta: actual,
         };
       }
     }
@@ -154,6 +160,15 @@ export async function darLikeAtomico(
     }
     throw err;
   }
+}
+
+export async function darLikeAtomico(
+  recetaId: string,
+  actorKey: string,
+  actorTipo: ActorTipo,
+  opciones?: OpcionesReintentoBatch,
+): Promise<EstadoLikeReceta> {
+  return (await darLikeDetallado(recetaId, actorKey, actorTipo, opciones)).estado;
 }
 
 /**

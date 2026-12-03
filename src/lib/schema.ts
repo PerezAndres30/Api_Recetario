@@ -131,3 +131,15 @@ export const loginInput = z.object({
   correo: z.string().trim().toLowerCase().email("El correo no es válido"),
   password: z.string().min(1, "La contraseña es obligatoria"),
 });
+
+// ------------------------------------------------------------------ Contacto y dispositivos (Unidad 4)
+export const contactoInput = z.object({
+  nombre: z.string().trim().min(1, "El nombre es obligatorio").max(100),
+  correo: z.string().trim().toLowerCase().email("El correo no es válido").max(254),
+  mensaje: z.string().trim().min(1, "El mensaje es obligatorio").max(2000, "El mensaje es demasiado largo"),
+});
+
+export const dispositivoInput = z.object({
+  token: z.string().trim().min(20, "El token FCM no es válido").max(4096),
+  plataforma: z.enum(["android"]).default("android"),
+});

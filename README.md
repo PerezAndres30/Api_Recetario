@@ -204,6 +204,45 @@ Cloudinary); deben enviarse siempre juntos. El identificador de la foto es fijo 
 (`recetario/recetas/{recetaId}`), así que subir otra la reemplaza. Formatos permitidos: jpg, png y webp.
 Recomendación para la app: subir JPEG de máximo 1600 px por el lado largo (el plan gratuito acepta hasta 10 MB y 25 megapíxeles).
 
+## Unidad 4: roles, perfil, contacto y notificaciones push
+
+### Roles (los decide el servidor)
+
+| Rol | Cómo se obtiene | Puede |
+|---|---|---|
+| `cocinero` | Registrarse / iniciar sesión (`Authorization: Bearer <token>`; el token lleva `rol`) | Crear, editar y borrar **sus** recetas, subir foto, favoritos, likes, registrar su dispositivo para push |
+| `visitante` | `POST /visitante/sesion` → `X-Visitor-Token` | Ver recetas, dar/quitar like, enviar el formulario de contacto |
+
+Códigos: **401** sin credenciales o token inválido/expirado · **403** credenciales válidas pero el rol no alcanza
+(p. ej. visitante intentando `POST/PUT/DELETE /recetas`) · **404** no existe / no es tuya.
+La app solo oculta botones según el rol; la autoridad es siempre la API.
+
+### Nuevas rutas
+
+| Método y ruta | Quién | Cuerpo | Respuesta |
+|---|---|---|---|
+| `GET /users/me` | cocinero o visitante | – | `200 {"id","rol","nombre","correo"}` (visitante: `nombre` y `correo` en `null`) · `401` |
+| `POST /contact` | cualquiera (visitante, cocinero o sin sesión) | `{"nombre","correo","mensaje"}` (mensaje ≤ 2000) | `201 {"id","mensaje"}` · `400` datos inválidos · `401` Bearer inválido |
+| `POST /dispositivos` | cocinero | `{"token": "<token FCM>", "plataforma": "android"}` | `200 {"registrado":true}` · `400` · `401` · `403` (visitante). Idempotente |
+| `DELETE /dispositivos/{token}` | cocinero | – (token FCM en la ruta, codificado con URL-encode) | `204` (idempotente) · `401` · `403` |
+
+`/login` y `/register` ahora devuelven también `usuario.rol = "cocinero"`.
+
+### Notificaciones push (FCM, HTTP v1)
+
+1. La app obtiene su token FCM y, **después de iniciar sesión**, hace `POST /dispositivos`; al cerrar sesión hace `DELETE /dispositivos/{token}`.
+2. Cuando alguien da like a una receta (y no es su propio autor), la API envía un push al dueño con
+   `notification {title, body}` y `data {"tipo":"like","recetaId":"<uuid>"}`. Un like repetido no vuelve a notificar.
+3. Si FCM responde que un token ya no existe, la API lo borra sola. Un fallo de FCM nunca rompe el like.
+4. Se activa al desplegar con los parámetros `FirebaseProjectId`, `FirebaseClientEmail` y `FirebasePrivateKey` (de la
+   cuenta de servicio: Firebase Console → Configuración → Cuentas de servicio → Generar clave privada). Vacíos = push desactivado.
+   La clave privada es secreta: solo en tu terminal, nunca en Git ni en la app.
+
+```bash
+sam build --template-file template-learner-lab.yaml
+sam deploy --guided --template-file template-learner-lab.yaml   # pide los parámetros; deja Firebase vacío si aún no lo tienes
+```
+
 ### Errores
 
 Siempre JSON: `{ "error": "mensaje" }`. En validaciones (`400`) también viene `detalles` con el campo y el motivo.

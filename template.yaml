@@ -21,6 +21,19 @@ Parameters:
     NoEcho: true
     MinLength: 1
     Description: API secret de Cloudinary. Es confidencial; nunca va en la app ni en Git
+  FirebaseProjectId:
+    Type: String
+    Default: ""
+    Description: (Opcional) ID del proyecto de Firebase para notificaciones push. Vacío = push desactivado
+  FirebaseClientEmail:
+    Type: String
+    Default: ""
+    Description: (Opcional) client_email de la cuenta de servicio de Firebase
+  FirebasePrivateKey:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: (Opcional) private_key de la cuenta de servicio de Firebase. Confidencial; nunca en Git
   Stage:
     Type: String
     Default: dev
@@ -39,6 +52,11 @@ Globals:
         USUARIOS_TABLE: !Ref UsuariosTable
         LIKES_TABLE: !Ref LikesTable
         FAVORITOS_TABLE: !Ref FavoritosTable
+        CONTACTOS_TABLE: !Ref ContactosTable
+        DISPOSITIVOS_TABLE: !Ref DispositivosTable
+        FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
+        FIREBASE_CLIENT_EMAIL: !Ref FirebaseClientEmail
+        FIREBASE_PRIVATE_KEY: !Ref FirebasePrivateKey
         JWT_SECRET: !Ref JwtSecret
         CLOUDINARY_CLOUD_NAME: !Ref CloudinaryCloudName
         CLOUDINARY_API_KEY: !Ref CloudinaryApiKey
@@ -125,6 +143,32 @@ Resources:
               KeyType: HASH
           Projection:
             ProjectionType: KEYS_ONLY
+
+  ContactosTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: contactoId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: contactoId
+          KeyType: HASH
+
+  DispositivosTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: token
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: token
+          KeyType: RANGE
 
   # ------------------------------------------------------------------- API
   Api:
@@ -325,6 +369,8 @@ Resources:
             TableName: !Ref LikesTable
         - DynamoDBCrudPolicy:
             TableName: !Ref RecetasTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DispositivosTable
       Events:
         Http:
           Type: HttpApi
@@ -498,6 +544,99 @@ Resources:
         Target: es2022
         Sourcemap: true
         EntryPoints: [src/handlers/login.ts]
+
+  # ------------------------------------------------------- Unidad 4: roles, contacto y push
+  UsuarioActualFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: usuarioActual.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UsuariosTable
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /users/me
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/usuarioActual.ts]
+
+  ContactoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: contacto.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ContactosTable
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /contact
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/contacto.ts]
+
+  DispositivoRegistrarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: dispositivoRegistrar.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DispositivosTable
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /dispositivos
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/dispositivoRegistrar.ts]
+
+  DispositivoQuitarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: dispositivoQuitar.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DispositivosTable
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /dispositivos/{token}
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/dispositivoQuitar.ts]
 
 Outputs:
   ApiUrl:

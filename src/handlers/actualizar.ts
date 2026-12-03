@@ -3,14 +3,15 @@ import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { borrarImagenSegura, validarImagen } from "../lib/cloudinary";
 import { ddb, TABLE } from "../lib/clients";
 import { esRecetaFavorita } from "../lib/favoritos";
-import { getRecetaId, getUserId, HttpError, json, parseBody, withErrors } from "../lib/http";
+import { getRecetaId, HttpError, json, parseBody, withErrors } from "../lib/http";
 import { consultarLikesDeActor } from "../lib/likes";
+import { exigirCocinero } from "../lib/roles";
 import { buscarReceta, exigirPropietario } from "../lib/recetas";
 import { aActorKeyUsuario, actualizarInput, aRespuesta, type Receta } from "../lib/schema";
 
 // PUT /recetas/{id}  (solo el creador; preserva likesCount ante concurrencia y el campo histórica favorita si se omite)
 export const handler = withErrors(async (event) => {
-  const userId = getUserId(event);
+  const userId = exigirCocinero(event);
   const recetaId = getRecetaId(event);
   const { imagenUrl, imagenPublicId, ...campos } = parseBody(event, actualizarInput);
 

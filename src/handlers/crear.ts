@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLE } from "../lib/clients";
-import { getUserId, HttpError, json, parseBody, withErrors } from "../lib/http";
+import { HttpError, json, parseBody, withErrors } from "../lib/http";
+import { exigirCocinero } from "../lib/roles";
 import { buscarReceta } from "../lib/recetas";
 import { aRespuesta, crearInput, type Receta } from "../lib/schema";
 
 // POST /recetas  (exige token; la receta es pública desde que se guarda)
 export const handler = withErrors(async (event) => {
-  const userId = getUserId(event);
+  const userId = exigirCocinero(event);
   const { recetaId, ...datos } = parseBody(event, crearInput);
 
   // El id debe ser único en toda la tabla (la clave solo lo garantiza por usuario).
