@@ -1,8 +1,8 @@
 import { getUserId, json, parseBody, withErrors } from "../lib/http";
-import { registrarTokenFcm } from "../lib/fcm";
+import { registrarTokenFcm } from "../lib/dispositivos";
 import { fcmTokenInput } from "../lib/schema";
 
-// POST /notificaciones/token  (requiere Bearer JWT)
+// POST /devices  (alias: /notificaciones/token)  (requiere Bearer JWT; cualquier rol)
 export const handler = withErrors(async (event) => {
   const userId = getUserId(event);
   const { token, plataforma } = parseBody(event, fcmTokenInput);

@@ -82,6 +82,17 @@ export async function consultarSeguimiento(
   return { autorId, siguiendo: Boolean(actual.Item), seguidores };
 }
 
+/** Ids de los usuarios que siguen a un cocinero (para avisarles cuando publica). */
+export async function listarSeguidoresIds(autorId: string): Promise<string[]> {
+  const items = await queryPaginado<{ seguidorId: string }>({
+    TableName: SEGUIDOS_TABLE,
+    IndexName: INDICE_AUTOR_ID,
+    KeyConditionExpression: "autorId = :a",
+    ExpressionAttributeValues: { ":a": autorId },
+  });
+  return items.map((i) => i.seguidorId);
+}
+
 export interface CocineroSeguido {
   autorId: string;
   autorNombre: string | null;

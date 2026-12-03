@@ -1,0 +1,748 @@
+openapi: 3.0.3
+info:
+  title: Recetario API
+  version: 1.0.0
+  description: |
+    API REST serverless de **Recetario** (AWS API Gateway HTTP API + Lambda + DynamoDB + Cloudinary).
+
+    **Autenticación.** `POST /register` y `POST /login` devuelven un JWT (HMAC-SHA256, 24 h) que lleva el `id` y el
+    **rol** del usuario. Se envía como `Authorization: Bearer <token>`.
+
+    **Roles.** `COCINERO` crea, edita y elimina sus recetas. `EXPLORADOR` solo lee, da likes, guarda favoritos,
+    sigue cocineros y usa contacto. El **visitante anónimo** (sin cuenta) usa `X-Visitor-Token` y solo puede leer y dar likes.
+    La autorización se valida **en el servidor** en cada endpoint protegido.
+
+    **Errores.** Siempre JSON `{ "error": "mensaje" }`. En validaciones (`400`) se agrega `detalles: [{ campo, mensaje }]`.
+    Códigos: `400` datos inválidos · `401` sin token o token inválido/expirado · `403` rol o propiedad insuficientes ·
+    `404` no existe · `409` conflicto · `500` error interno.
+servers:
+  - url: https://9zk01zpds3.execute-api.us-east-1.amazonaws.com/dev
+    description: Despliegue de desarrollo (AWS, HTTPS)
+tags:
+  - name: Autenticación
+  - name: Usuarios
+  - name: Recetas
+  - name: Likes y favoritos
+  - name: Seguimiento
+  - name: Contacto
+  - name: Dispositivos (FCM)
+paths:
+  /register:
+    post:
+      tags: [Autenticación]
+      summary: Registrar usuario
+      description: Crea la cuenta (el correo es único; la contraseña se guarda con scrypt y sal). `rol` es opcional y por defecto `COCINERO`. Si se envía un `X-Visitor-Token` válido, migra los likes anónimos a la cuenta.
+      parameters:
+        - $ref: "#/components/parameters/VisitorToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistroInput" }
+            example: { nombre: Ana, correo: ana@correo.com, password: Passw0rd123, rol: COCINERO }
+      responses:
+        "201":
+          description: Cuenta creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sesion" }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "409":
+          description: Ya existe una cuenta con ese correo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      description: Mismo mensaje de error si falla el correo o la contraseña, para no revelar qué cuentas existen.
+      parameters:
+        - $ref: "#/components/parameters/VisitorToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginInput" }
+            example: { correo: ana@correo.com, password: Passw0rd123 }
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sesion" }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "401":
+          description: Correo o contraseña incorrectos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /visitante/sesion:
+    post:
+      tags: [Autenticación]
+      summary: Emitir identidad de visitante anónimo
+      description: El servidor genera y firma el identificador. No acepta identificadores enviados por el cliente (400).
+      responses:
+        "201":
+          description: Identidad de visitante
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VisitanteSesion" }
+        "400":
+          description: El cuerpo intenta enviar un `visitorId` o `visitorToken`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /users/me:
+    get:
+      tags: [Usuarios]
+      summary: Perfil y rol del usuario autenticado
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Perfil
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Usuario" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "404":
+          description: El usuario ya no existe
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /recetas:
+    get:
+      tags: [Recetas]
+      summary: Catálogo público o "mis recetas"
+      description: Sin `mias` devuelve las recetas de todos (público; el token es opcional y, si es válido, marca `esPropia`, `leDiLike`, `esFavorito` y `siguiendoAutor`). Con `mias=true` exige token y devuelve solo las del usuario.
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - { name: categoria, in: query, schema: { type: string }, example: postre }
+        - { name: q, in: query, description: Texto contenido en el título, schema: { type: string }, example: pastel }
+        - { name: mias, in: query, description: "`true` = solo mis recetas (exige token)", schema: { type: boolean } }
+        - { name: favorita, in: query, description: "Solo con `mias=true` (filtro heredado)", schema: { type: boolean } }
+        - $ref: "#/components/parameters/VisitorToken"
+      responses:
+        "200":
+          description: Lista de recetas, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recetas]
+                properties:
+                  recetas:
+                    type: array
+                    items: { $ref: "#/components/schemas/Receta" }
+        "401":
+          description: "`mias=true` sin token válido"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    post:
+      tags: [Recetas]
+      summary: Crear receta
+      description: "Solo rol `COCINERO`. La receta es pública desde que se guarda. Evento de negocio: al crearla, los seguidores del autor reciben una notificación push (`tipo: NUEVA_RECETA`)."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecetaInput" }
+      responses:
+        "201":
+          description: Receta creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receta" }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "409":
+          description: Ya existe una receta con ese `recetaId`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /recetas/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RecetaId"
+    get:
+      tags: [Recetas]
+      summary: Detalle de una receta
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/VisitorToken"
+      responses:
+        "200":
+          description: Receta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receta" }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+    put:
+      tags: [Recetas]
+      summary: Editar receta
+      description: "Solo el creador (`COCINERO`). Reemplaza los campos editables. Si no se envían `imagenUrl` e `imagenPublicId` la foto se conserva; ambos en `null` la quitan (y se borra en Cloudinary); deben enviarse siempre juntos."
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecetaActualizarInput" }
+      responses:
+        "200":
+          description: Receta actualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receta" }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+    delete:
+      tags: [Recetas]
+      summary: Eliminar receta
+      description: Solo el creador (`COCINERO`). Elimina la receta, su foto, sus likes y los favoritos que la referencian.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Eliminada }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+  /recetas/{id}/imagen-firma:
+    parameters:
+      - $ref: "#/components/parameters/RecetaId"
+    post:
+      tags: [Recetas]
+      summary: Firma para subir la foto a Cloudinary
+      description: Solo el creador (`COCINERO`); la receta debe existir. La app sube la imagen directo a Cloudinary con estos valores (sin el header `Authorization`) y luego guarda `imagenUrl`/`imagenPublicId` con `PUT /recetas/{id}`. La firma dura una hora.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Parámetros firmados de subida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FirmaSubida" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "403": { $ref: "#/components/responses/Prohibido" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+  /recetas/{id}/like:
+    parameters:
+      - $ref: "#/components/parameters/RecetaId"
+    post:
+      tags: [Likes y favoritos]
+      summary: Dar like (idempotente)
+      description: "Usuarios registrados con Bearer, o visitantes con `X-Visitor-Token`. Si el like es de otra persona, el autor recibe una notificación push (`tipo: LIKE`)."
+      security: [{ bearerAuth: [] }, { visitorToken: [] }]
+      responses:
+        "200":
+          description: Estado del like
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoLike" }
+        "400":
+          description: Falta identidad o el token de visitante no es válido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+    delete:
+      tags: [Likes y favoritos]
+      summary: Quitar like (idempotente)
+      security: [{ bearerAuth: [] }, { visitorToken: [] }]
+      responses:
+        "200":
+          description: Estado del like
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoLike" }
+        "400":
+          description: Falta identidad o el token de visitante no es válido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+  /favoritos:
+    get:
+      tags: [Likes y favoritos]
+      summary: Mis favoritos (colección privada)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: categoria, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Recetas guardadas, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recetas]
+                properties:
+                  recetas:
+                    type: array
+                    items: { $ref: "#/components/schemas/Receta" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+  /favoritos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RecetaId"
+    post:
+      tags: [Likes y favoritos]
+      summary: Guardar receta en favoritos (idempotente)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Estado del favorito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoFavorito" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "404": { $ref: "#/components/responses/NoEncontrado" }
+    delete:
+      tags: [Likes y favoritos]
+      summary: Quitar receta de favoritos (idempotente)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Estado del favorito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoFavorito" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+  /cocineros/{autorId}/seguir:
+    parameters:
+      - $ref: "#/components/parameters/AutorId"
+    post:
+      tags: [Seguimiento]
+      summary: Seguir a un cocinero (idempotente)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Estado de seguimiento
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoSeguimiento" }
+        "400":
+          description: Id inválido o intento de seguirse a uno mismo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+        "404":
+          description: El cocinero no existe o no tiene rol `COCINERO`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Seguimiento]
+      summary: Dejar de seguir (idempotente)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Estado de seguimiento
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoSeguimiento" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+  /cocineros/{autorId}/seguimiento:
+    parameters:
+      - $ref: "#/components/parameters/AutorId"
+    get:
+      tags: [Seguimiento]
+      summary: Estado de seguimiento y número de seguidores
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EstadoSeguimiento"
+                  - type: object
+                    required: [seguidores]
+                    properties:
+                      seguidores: { type: integer, minimum: 0 }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+  /seguidos:
+    get:
+      tags: [Seguimiento]
+      summary: Cocineros que sigo
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Lista, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [seguidos]
+                properties:
+                  seguidos:
+                    type: array
+                    items:
+                      type: object
+                      required: [autorId, autorNombre, siguiendoDesde]
+                      properties:
+                        autorId: { type: string, format: uuid }
+                        autorNombre: { type: string, nullable: true }
+                        siguiendoDesde: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+  /contact:
+    post:
+      tags: [Contacto]
+      summary: Enviar formulario de contacto
+      description: Público; si viene un Bearer válido la solicitud queda asociada al usuario. Se guarda en DynamoDB.
+      security: [{}, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactoInput" }
+            example:
+              nombre: Andrés Pérez
+              correo: andres@correo.com
+              asunto: Soporte técnico
+              mensaje: Tengo una consulta sobre las recetas guardadas en la app.
+      responses:
+        "201":
+          description: Mensaje recibido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, id, mensaje]
+                properties:
+                  ok: { type: boolean, example: true }
+                  id: { type: string, format: uuid }
+                  mensaje: { type: string, example: Mensaje recibido correctamente }
+        "400": { $ref: "#/components/responses/Validacion" }
+  /devices:
+    post:
+      tags: [Dispositivos (FCM)]
+      summary: Registrar dispositivo para notificaciones push
+      description: Se llama al iniciar sesión. Asocia el token FCM al usuario (cualquier rol). Alias histórico en `/notificaciones/token`.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DispositivoInput" }
+      responses:
+        "200":
+          description: Dispositivo asociado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, example: true }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+    delete:
+      tags: [Dispositivos (FCM)]
+      summary: Desasociar dispositivo
+      description: Se llama al cerrar sesión. Con `token` (query o cuerpo) elimina solo ese dispositivo; sin él, todos los del usuario. Alias histórico en `/notificaciones/token`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: token, in: query, description: Token FCM a desasociar, schema: { type: string, minLength: 10, maxLength: 512 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string, minLength: 10, maxLength: 512 }
+      responses:
+        "200":
+          description: Dispositivos desasociados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, eliminados]
+                properties:
+                  ok: { type: boolean, example: true }
+                  eliminados: { type: integer, minimum: 0 }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+  /notificaciones/token:
+    post:
+      tags: [Dispositivos (FCM)]
+      summary: Registrar dispositivo (alias de POST /devices)
+      deprecated: true
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DispositivoInput" }
+      responses:
+        "200":
+          description: Dispositivo asociado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+    delete:
+      tags: [Dispositivos (FCM)]
+      summary: Desasociar dispositivo (alias de DELETE /devices)
+      deprecated: true
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: token, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Dispositivos desasociados
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  eliminados: { type: integer }
+        "401": { $ref: "#/components/responses/NoAutorizado" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token que devuelven `/register` y `/login` (24 h). Lleva el id y el rol del usuario.
+    visitorToken:
+      type: apiKey
+      in: header
+      name: X-Visitor-Token
+      description: Identidad anónima firmada por el servidor (`POST /visitante/sesion`).
+  parameters:
+    RecetaId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AutorId:
+      name: autorId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    VisitorToken:
+      name: X-Visitor-Token
+      in: header
+      required: false
+      description: Token de visitante; permite migrar sus likes a la cuenta o resolver `leDiLike`.
+      schema: { type: string }
+  responses:
+    Validacion:
+      description: Datos inválidos
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorValidacion" }
+    NoAutorizado:
+      description: Sin token o token inválido/expirado (la app debe volver a iniciar sesión)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: No autorizado }
+    Prohibido:
+      description: El rol no permite la acción (`EXPLORADOR`) o la receta es de otro usuario
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: "Tu rol es de solo lectura: solo un cocinero puede gestionar recetas" }
+    NoEncontrado:
+      description: El recurso no existe
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    ErrorValidacion:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, example: Datos inválidos }
+        detalles:
+          type: array
+          items:
+            type: object
+            properties:
+              campo: { type: string, example: correo }
+              mensaje: { type: string, example: El correo no es válido }
+    Rol:
+      type: string
+      enum: [COCINERO, EXPLORADOR]
+    Usuario:
+      type: object
+      required: [id, nombre, correo, rol]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        correo: { type: string, format: email }
+        rol: { $ref: "#/components/schemas/Rol" }
+    RegistroInput:
+      type: object
+      required: [nombre, correo, password]
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 100 }
+        correo: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 128, format: password }
+        rol: { $ref: "#/components/schemas/Rol" }
+    LoginInput:
+      type: object
+      required: [correo, password]
+      properties:
+        correo: { type: string, format: email }
+        password: { type: string, format: password }
+    Sesion:
+      type: object
+      required: [token, usuario]
+      properties:
+        token: { type: string, description: JWT firmado por la API }
+        usuario: { $ref: "#/components/schemas/Usuario" }
+        migracionLikes:
+          type: object
+          description: Solo si se envió `X-Visitor-Token`.
+          properties:
+            intentada: { type: boolean }
+            completada: { type: boolean }
+            migrados: { type: integer }
+            deduplicados: { type: integer }
+            bloqueadaPorOtraCuenta: { type: boolean }
+            parcial: { type: boolean }
+    VisitanteSesion:
+      type: object
+      required: [visitorId, visitorToken]
+      properties:
+        visitorId: { type: string, format: uuid }
+        visitorToken: { type: string }
+    Ingrediente:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 100 }
+        cantidad: { type: string, maxLength: 30, example: 1/2, description: "Texto libre (1/2, al gusto)" }
+        unidad: { type: string, maxLength: 30, example: tazas }
+    RecetaInput:
+      type: object
+      required: [titulo, ingredientes, pasos]
+      properties:
+        recetaId: { type: string, format: uuid, description: Opcional; debe ser único en toda la tabla }
+        titulo: { type: string, minLength: 1, maxLength: 120 }
+        descripcion: { type: string, maxLength: 1000 }
+        categoria: { type: string, maxLength: 40, example: postre }
+        tiempoMinutos: { type: integer, minimum: 0 }
+        porciones: { type: integer, minimum: 1 }
+        ingredientes:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Ingrediente" }
+        pasos:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 2000 }
+        favorita: { type: boolean }
+      example:
+        titulo: Pastel de chocolate
+        descripcion: Húmedo y fácil
+        categoria: postre
+        tiempoMinutos: 60
+        porciones: 8
+        ingredientes:
+          - { nombre: Harina, cantidad: "2", unidad: tazas }
+          - { nombre: Cacao, cantidad: 1/2, unidad: taza }
+        pasos: [Precalienta el horno a 180 °C, Mezcla los ingredientes secos]
+    RecetaActualizarInput:
+      allOf:
+        - $ref: "#/components/schemas/RecetaInput"
+        - type: object
+          properties:
+            imagenUrl: { type: string, nullable: true, maxLength: 500 }
+            imagenPublicId: { type: string, nullable: true, maxLength: 200 }
+    Receta:
+      type: object
+      required: [recetaId, titulo, ingredientes, pasos, esPropia, autorId]
+      properties:
+        recetaId: { type: string, format: uuid }
+        titulo: { type: string }
+        descripcion: { type: string }
+        categoria: { type: string }
+        tiempoMinutos: { type: integer }
+        porciones: { type: integer }
+        ingredientes:
+          type: array
+          items: { $ref: "#/components/schemas/Ingrediente" }
+        pasos:
+          type: array
+          items: { type: string }
+        favorita: { type: boolean }
+        imagenUrl: { type: string, nullable: true }
+        imagenPublicId: { type: string, nullable: true }
+        likesCount: { type: integer, minimum: 0 }
+        leDiLike: { type: boolean }
+        esFavorito: { type: boolean }
+        esPropia: { type: boolean, description: "`true` si la receta es del solicitante (siempre `false` para visitantes)" }
+        autorId: { type: string, format: uuid }
+        autorNombre: { type: string, nullable: true }
+        siguiendoAutor: { type: boolean }
+        creadaEn: { type: string, format: date-time }
+        actualizadaEn: { type: string, format: date-time }
+    FirmaSubida:
+      type: object
+      required: [uploadUrl, cloudName, apiKey, timestamp, signature, publicId]
+      properties:
+        uploadUrl: { type: string, format: uri }
+        cloudName: { type: string }
+        apiKey: { type: string }
+        timestamp: { type: integer }
+        signature: { type: string }
+        publicId: { type: string, example: "recetario/recetas/{recetaId}" }
+        allowedFormats: { type: string, example: "jpg,png,webp" }
+        overwrite: { type: boolean }
+        invalidate: { type: boolean }
+    EstadoLike:
+      type: object
+      required: [recetaId, likesCount, leDiLike]
+      properties:
+        recetaId: { type: string, format: uuid }
+        likesCount: { type: integer, minimum: 0 }
+        leDiLike: { type: boolean }
+    EstadoFavorito:
+      type: object
+      required: [recetaId, esFavorito]
+      properties:
+        recetaId: { type: string, format: uuid }
+        esFavorito: { type: boolean }
+    EstadoSeguimiento:
+      type: object
+      required: [autorId, siguiendo]
+      properties:
+        autorId: { type: string, format: uuid }
+        siguiendo: { type: boolean }
+    ContactoInput:
+      type: object
+      required: [nombre, correo, asunto, mensaje]
+      properties:
+        nombre: { type: string, minLength: 2, maxLength: 120 }
+        correo: { type: string, format: email, maxLength: 160 }
+        asunto: { type: string, minLength: 3, maxLength: 150 }
+        mensaje: { type: string, minLength: 10, maxLength: 2000 }
+    DispositivoInput:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, minLength: 10, maxLength: 512, description: Token de registro de FCM }
+        plataforma: { type: string, enum: [ANDROID, IOS, WEB], default: ANDROID }

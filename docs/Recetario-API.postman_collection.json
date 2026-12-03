@@ -1,0 +1,1051 @@
+{
+  "info": {
+    "name": "Recetario API",
+    "description": "Colección generada desde docs/openapi.yaml. Ejecuta primero Autenticación > Iniciar sesión (guarda el token automáticamente) y luego Recetas > Crear receta (guarda recetaId). Cambia baseUrl si redespliegas.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://9zk01zpds3.execute-api.us-east-1.amazonaws.com/dev"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "visitorToken",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "recetaId",
+      "value": ""
+    },
+    {
+      "key": "autorId",
+      "value": "{{userId}}"
+    },
+    {
+      "key": "fcmToken",
+      "value": "token-fcm-de-prueba-0123456789"
+    }
+  ],
+  "item": [
+    {
+      "name": "Autenticación",
+      "item": [
+        {
+          "name": "Registrar usuario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            },
+            "description": "Crea la cuenta (el correo es único; la contraseña se guarda con scrypt y sal). `rol` es opcional y por defecto `COCINERO`. Si se envía un `X-Visitor-Token` válido, migra los likes anónimos a la cuenta.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Ana\",\n  \"correo\": \"ana@correo.com\",\n  \"password\": \"Passw0rd123\",\n  \"rol\": \"COCINERO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set('token', r.token);",
+                  "pm.collectionVariables.set('userId', r.usuario.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "description": "Mismo mensaje de error si falla el correo o la contraseña, para no revelar qué cuentas existen.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"ana@correo.com\",\n  \"password\": \"Passw0rd123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set('token', r.token);",
+                  "pm.collectionVariables.set('userId', r.usuario.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Emitir identidad de visitante anónimo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/visitante/sesion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "visitante",
+                "sesion"
+              ]
+            },
+            "description": "El servidor genera y firma el identificador. No acepta identificadores enviados por el cliente (400)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('visitorToken', pm.response.json().visitorToken);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Usuarios",
+      "item": [
+        {
+          "name": "Perfil y rol del usuario autenticado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "Perfil y rol del usuario autenticado"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Recetas",
+      "item": [
+        {
+          "name": "Catálogo público o \"mis recetas\"",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recetas?categoria=postre&q=pastel&mias=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recetas"
+              ],
+              "query": [
+                {
+                  "key": "categoria",
+                  "value": "postre",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "pastel",
+                  "disabled": true
+                },
+                {
+                  "key": "mias",
+                  "value": "true",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Sin `mias` devuelve las recetas de todos (público; el token es opcional y, si es válido, marca `esPropia`, `leDiLike`, `esFavorito` y `siguiendoAutor`). Con `mias=true` exige token y devuelve solo las del usuario."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear receta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recetas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recetas"
+              ]
+            },
+            "description": "Solo rol `COCINERO`. La receta es pública desde que se guarda. Evento de negocio: al crearla, los seguidores del autor reciben una notificación push (`tipo: NUEVA_RECETA`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titulo\": \"Huevos revueltos\",\n  \"descripcion\": \"Rápidos y fáciles\",\n  \"categoria\": \"desayuno\",\n  \"tiempoMinutos\": 10,\n  \"porciones\": 2,\n  \"ingredientes\": [\n    {\n      \"nombre\": \"Huevo\",\n      \"cantidad\": \"4\",\n      \"unidad\": \"pzas\"\n    }\n  ],\n  \"pasos\": [\n    \"Bate los huevos\",\n    \"Cocínalos a fuego bajo\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('recetaId', pm.response.json().recetaId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalle de una receta",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recetas/{{recetaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recetas",
+                "{{recetaId}}"
+              ]
+            },
+            "description": "Detalle de una receta"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar receta",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recetas/{{recetaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recetas",
+                "{{recetaId}}"
+              ]
+            },
+            "description": "Solo el creador (`COCINERO`). Reemplaza los campos editables. Si no se envían `imagenUrl` e `imagenPublicId` la foto se conserva; ambos en `null` la quitan (y se borra en Cloudinary); deben enviarse siempre juntos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titulo\": \"Huevos revueltos\",\n  \"descripcion\": \"Rápidos y fáciles\",\n  \"categoria\": \"desayuno\",\n  \"tiempoMinutos\": 12,\n  \"porciones\": 2,\n  \"ingredientes\": [\n    {\n      \"nombre\": \"Huevo\",\n      \"cantidad\": \"4\",\n      \"unidad\": \"pzas\"\n    }\n  ],\n  \"pasos\": [\n    \"Bate los huevos\",\n    \"Cocínalos a fuego bajo\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar receta",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recetas/{{recetaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recetas",
+                "{{recetaId}}"
+              ]
+            },
+            "description": "Solo el creador (`COCINERO`). Elimina la receta, su foto, sus likes y los favoritos que la referencian."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Firma para subir la foto a Cloudinary",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recetas/{{recetaId}}/imagen-firma",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recetas",
+                "{{recetaId}}",
+                "imagen-firma"
+              ]
+            },
+            "description": "Solo el creador (`COCINERO`); la receta debe existir. La app sube la imagen directo a Cloudinary con estos valores (sin el header `Authorization`) y luego guarda `imagenUrl`/`imagenPublicId` con `PUT /recetas/{id}`. La firma dura una hora."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Likes y favoritos",
+      "item": [
+        {
+          "name": "Dar like (idempotente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              },
+              {
+                "key": "X-Visitor-Token",
+                "value": "{{visitorToken}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recetas/{{recetaId}}/like",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recetas",
+                "{{recetaId}}",
+                "like"
+              ]
+            },
+            "description": "Usuarios registrados con Bearer, o visitantes con `X-Visitor-Token`. Si el like es de otra persona, el autor recibe una notificación push (`tipo: LIKE`)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quitar like (idempotente)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              },
+              {
+                "key": "X-Visitor-Token",
+                "value": "{{visitorToken}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recetas/{{recetaId}}/like",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recetas",
+                "{{recetaId}}",
+                "like"
+              ]
+            },
+            "description": "Quitar like (idempotente)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mis favoritos (colección privada)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/favoritos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "favoritos"
+              ]
+            },
+            "description": "Mis favoritos (colección privada)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guardar receta en favoritos (idempotente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/favoritos/{{recetaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "favoritos",
+                "{{recetaId}}"
+              ]
+            },
+            "description": "Guardar receta en favoritos (idempotente)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quitar receta de favoritos (idempotente)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/favoritos/{{recetaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "favoritos",
+                "{{recetaId}}"
+              ]
+            },
+            "description": "Quitar receta de favoritos (idempotente)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Seguimiento",
+      "item": [
+        {
+          "name": "Seguir a un cocinero (idempotente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cocineros/{{autorId}}/seguir",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cocineros",
+                "{{autorId}}",
+                "seguir"
+              ]
+            },
+            "description": "Seguir a un cocinero (idempotente)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dejar de seguir (idempotente)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cocineros/{{autorId}}/seguir",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cocineros",
+                "{{autorId}}",
+                "seguir"
+              ]
+            },
+            "description": "Dejar de seguir (idempotente)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estado de seguimiento y número de seguidores",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cocineros/{{autorId}}/seguimiento",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cocineros",
+                "{{autorId}}",
+                "seguimiento"
+              ]
+            },
+            "description": "Estado de seguimiento y número de seguidores"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cocineros que sigo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seguidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seguidos"
+              ]
+            },
+            "description": "Cocineros que sigo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Contacto",
+      "item": [
+        {
+          "name": "Enviar formulario de contacto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/contact",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "contact"
+              ]
+            },
+            "description": "Público; si viene un Bearer válido la solicitud queda asociada al usuario. Se guarda en DynamoDB.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Andrés Pérez\",\n  \"correo\": \"andres@correo.com\",\n  \"asunto\": \"Soporte técnico\",\n  \"mensaje\": \"Tengo una consulta sobre las recetas guardadas en la app.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Dispositivos (FCM)",
+      "item": [
+        {
+          "name": "Registrar dispositivo para notificaciones push",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices"
+              ]
+            },
+            "description": "Se llama al iniciar sesión. Asocia el token FCM al usuario (cualquier rol). Alias histórico en `/notificaciones/token`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{fcmToken}}\",\n  \"plataforma\": \"ANDROID\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desasociar dispositivo",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices?token={{fcmToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{fcmToken}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Se llama al cerrar sesión. Con `token` (query o cuerpo) elimina solo ese dispositivo; sin él, todos los del usuario. Alias histórico en `/notificaciones/token`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar dispositivo (alias de POST /devices)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notificaciones/token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notificaciones",
+                "token"
+              ]
+            },
+            "description": "Registrar dispositivo (alias de POST /devices)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{fcmToken}}\",\n  \"plataforma\": \"ANDROID\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desasociar dispositivo (alias de DELETE /devices)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "disabled": false
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notificaciones/token?token={{fcmToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notificaciones",
+                "token"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{fcmToken}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Desasociar dispositivo (alias de DELETE /devices)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
