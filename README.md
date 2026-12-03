@@ -284,3 +284,49 @@ El token JWT lleva el rol (`COCINERO` o `EXPLORADOR`). `POST /recetas`, `PUT/DEL
 `POST /recetas/{id}/imagen-firma` exigen `COCINERO`: sin token o token inválido → **401**; `EXPLORADOR` → **403**.
 Los tokens emitidos antes de los roles se tratan como `COCINERO`. El visitante anónimo (`X-Visitor-Token`) sigue
 limitado a lectura, likes y contacto.
+
+## Contrato vigente (referencia para la app)
+
+Roles del usuario registrado: `COCINERO` (crea/edita/borra sus recetas) y `EXPLORADOR` (solo lectura, likes, favoritos, contacto y seguimiento). El visitante anónimo usa `X-Visitor-Token` (`POST /visitante/sesion`) y solo lee y da likes. Errores: `401` sin token o token inválido · `403` rol sin permiso · `404` no existe · `409` conflicto.
+
+| Método | Ruta | Acceso | Notas |
+| ------ | ---- | ------ | ----- |
+| GET | `/users/me` | Token | `{ id, nombre, correo, rol }` |
+| POST | `/contact` | Público | Body `{ nombre, correo, asunto, mensaje }` → `201 { ok, id, mensaje }` |
+| POST | `/visitante/sesion` | Público | `{ visitorId, visitorToken }` |
+| POST / DELETE | `/recetas/{id}/like` | Token o visitante | Likes |
+| GET | `/favoritos` | Token | Recetas guardadas |
+| POST / DELETE | `/favoritos/{id}` | Token | Guardar / quitar |
+| POST / DELETE | `/cocineros/{autorId}/seguir` | Token | Seguir / dejar de seguir (idempotentes). No se puede seguir a uno mismo (`400`); el cocinero debe existir y ser `COCINERO` (`404`) |
+| GET | `/cocineros/{autorId}/seguimiento` | Token | `{ autorId, siguiendo, seguidores }` |
+| GET | `/seguidos` | Token | `{ seguidos: [{ autorId, autorNombre, siguiendoDesde }] }` |
+
+## Autor y seguimiento en las recetas
+
+Toda receta devuelta (`GET /recetas`, `GET /recetas/{id}`, `GET /favoritos`, `POST`, `PUT`) incluye:
+
+- `autorId`: id del cocinero que la creó.
+- `autorNombre`: su nombre (`null` en recetas históricas hasta ejecutar el script de abajo).
+- `siguiendoAutor`: `true` si el usuario autenticado sigue a ese autor (siempre `false` para visitantes).
+
+Si ya existen recetas anteriores a esta versión, completa su `autorNombre` (el `autorId` no necesita migración):
+
+```bash
+TABLE_NAME=<tabla-recetas> USUARIOS_TABLE=<tabla-usuarios> npx tsx scripts/completar-autor.ts            # solo lectura
+TABLE_NAME=<tabla-recetas> USUARIOS_TABLE=<tabla-usuarios> npx tsx scripts/completar-autor.ts --apply    # escribe
+```
+
+Los nombres reales de las tablas salen de `aws cloudformation describe-stack-resources --stack-name recetario-api`.
+
+## Si la app recibe 404 o 500 después de actualizar
+
+Casi siempre es que el stack desplegado no corresponde al código. Esta versión agrega la tabla `SeguidosTable`, la variable `SEGUIDOS_TABLE` y cuatro Lambdas, así que hay que redesplegar:
+
+```bash
+sam build                                  # Learner Lab: sam build -t template-learner-lab.yaml
+sam deploy --parameter-overrides JwtSecret="<clave>" CloudinaryCloudName="<cuenta>" \
+  CloudinaryApiKey="<api key>" CloudinaryApiSecret="<api secret>"
+sam logs --stack-name recetario-api --tail        # ver el error real de cualquier 500
+```
+
+Usa la misma plantilla en cada despliegue (`template.yaml` o `template-learner-lab.yaml`) y la misma `JwtSecret`. Un `404` en una ruta de este README significa que el stack aún no la tiene; un `500` suele ser una variable de entorno o tabla ausente (revisa los logs).

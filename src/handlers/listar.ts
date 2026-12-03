@@ -3,6 +3,7 @@ import { ddb, TABLE } from "../lib/clients";
 import { consultarFavoritosIds } from "../lib/favoritos";
 import { getActorOpcionalLectura, getUserId, getUserIdOpcional, json, withErrors } from "../lib/http";
 import { consultarLikesDeActor } from "../lib/likes";
+import { consultarSeguidosIds } from "../lib/seguimiento";
 import { aActorKeyUsuario, aRespuesta, type Receta } from "../lib/schema";
 
 // GET /recetas?categoria=postre&q=pastel          (público: recetas de todos)
@@ -61,9 +62,10 @@ export const handler = withErrors(async (event) => {
   items.sort((a, b) => b.actualizadaEn.localeCompare(a.actualizadaEn));
 
   const recetaIds = items.map((i) => i.recetaId);
-  const [likedIds, favoritoIds] = await Promise.all([
+  const [likedIds, favoritoIds, seguidosIds] = await Promise.all([
     consultarLikesDeActor(recetaIds, actorKey),
     consultarFavoritosIds(userId),
+    consultarSeguidosIds(userId),
   ]);
 
   return json(200, {
@@ -71,6 +73,7 @@ export const handler = withErrors(async (event) => {
       aRespuesta(i, userId, {
         leDiLike: likedIds.has(i.recetaId),
         esFavorito: favoritoIds.has(i.recetaId),
+        siguiendoAutor: seguidosIds.has(i.userId),
       }),
     ),
   });

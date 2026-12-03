@@ -49,6 +49,8 @@ export type Receta = z.output<typeof recetaInput> & {
   recetaId: string;
   imagenUrl?: string | null;
   imagenPublicId?: string | null;
+  /** Nombre del autor al crear la receta (null/ausente en recetas históricas hasta completar-autor). */
+  autorNombre?: string | null;
   /** Contador agregado mantenido por transacciones; ausente en registros históricos (= 0). */
   likesCount?: number;
   /** Marca de idempotencia tras migrar favorita histórica a FavoritosTable (evita reintroducir eliminados). */
@@ -88,20 +90,22 @@ export function normalizarLikesCount(valor: unknown): number {
 }
 
 /**
- * Convierte el registro de DynamoDB en la respuesta pública: no expone el id del usuario,
+ * Convierte el registro de DynamoDB en la respuesta pública. Expone autorId y autorNombre (para
+ * seguir cocineros); no expone el resto de datos del usuario,
  * normaliza campos opcionales/históricos (como likesCount) e indica con esPropia si la receta
  * pertenece al solicitante (null = visitante).
  */
 export function aRespuesta(
   receta: Receta,
   solicitanteId: string | null,
-  social?: { leDiLike?: boolean; esFavorito?: boolean },
+  social?: { leDiLike?: boolean; esFavorito?: boolean; siguiendoAutor?: boolean },
 ) {
   const {
     userId,
     tituloBusqueda: _busqueda,
     imagenUrl,
     imagenPublicId,
+    autorNombre,
     likesCount,
     favoritaMigradaEn: _migrada,
     ...publico
@@ -114,6 +118,9 @@ export function aRespuesta(
     leDiLike: social?.leDiLike ?? false,
     esFavorito: social?.esFavorito ?? false,
     esPropia: solicitanteId !== null && userId === solicitanteId,
+    autorId: userId,
+    autorNombre: autorNombre ?? null,
+    siguiendoAutor: social?.siguiendoAutor ?? false,
   };
 }
 
