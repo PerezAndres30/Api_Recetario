@@ -8,11 +8,24 @@ const b64 = (data: string | Buffer) => Buffer.from(data).toString("base64url");
 const firmar = (contenido: string) =>
   createHmac("sha256", SECRETO()).update(contenido).digest("base64url");
 
-export function crearToken(usuarioId: string): string {
+export type RolToken = "COCINERO" | "EXPLORADOR";
+
+export function crearToken(usuarioId: string, rol: RolToken = "COCINERO"): string {
   const ahora = Math.floor(Date.now() / 1000);
   const cabecera = b64(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const cuerpo = b64(JSON.stringify({ sub: usuarioId, iat: ahora, exp: ahora + DURACION_SEGUNDOS }));
+  const cuerpo = b64(JSON.stringify({ sub: usuarioId, rol, iat: ahora, exp: ahora + DURACION_SEGUNDOS }));
   return `${cabecera}.${cuerpo}.${firmar(`${cabecera}.${cuerpo}`)}`;
+}
+
+/** Rol firmado dentro del token. Los tokens anteriores a los roles no lo traen: se tratan como COCINERO. */
+export function leerRolToken(token: string): RolToken | null {
+  if (leerToken(token) === null) return null;
+  try {
+    const { rol } = JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8")) as { rol?: unknown };
+    return rol === "EXPLORADOR" ? "EXPLORADOR" : "COCINERO";
+  } catch {
+    return null;
+  }
 }
 
 /** Devuelve el id del usuario si el token es válido y no ha expirado; si no, null. */
