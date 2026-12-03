@@ -36,7 +36,7 @@ export function aSesion(
   migracion?: { intento: boolean; resultado: ResultadoMigracionLikes | null },
 ) {
   const base = {
-    token: crearToken(u.usuarioId),
+    token: crearToken(u.usuarioId, u.rol ?? "COCINERO"),
     usuario: aPerfil(u),
   };
   if (!migracion?.intento) return base;

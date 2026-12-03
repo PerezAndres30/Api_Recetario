@@ -2,13 +2,14 @@ import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 import { DeleteCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb, TABLE } from "../lib/clients";
 import { borrarImagenSegura } from "../lib/cloudinary";
-import { getRecetaId, getUserId, HttpError, json, withErrors } from "../lib/http";
+import { getRecetaId, HttpError, json, withErrors } from "../lib/http";
+import { exigirCocinero } from "../lib/permisos";
 import { limpiarRelacionesDeReceta } from "../lib/limpieza";
 import { buscarReceta, exigirPropietario } from "../lib/recetas";
 
 // DELETE /recetas/{id}  (solo el creador; borra receta, foto en Cloudinary y limpia likes/favoritos)
 export const handler = withErrors(async (event) => {
-  const userId = getUserId(event);
+  const userId = exigirCocinero(event);
   const recetaId = getRecetaId(event);
 
   const receta = exigirPropietario(await buscarReceta(recetaId), userId);

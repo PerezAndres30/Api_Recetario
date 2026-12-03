@@ -277,3 +277,10 @@ sam delete --stack-name recetario-api
 ```
 
 Borra la API, las Lambdas y las dos tablas (incluidos los datos).
+
+## Autorización por rol (servidor)
+
+El token JWT lleva el rol (`COCINERO` o `EXPLORADOR`). `POST /recetas`, `PUT/DELETE /recetas/{id}` y
+`POST /recetas/{id}/imagen-firma` exigen `COCINERO`: sin token o token inválido → **401**; `EXPLORADOR` → **403**.
+Los tokens emitidos antes de los roles se tratan como `COCINERO`. El visitante anónimo (`X-Visitor-Token`) sigue
+limitado a lectura, likes y contacto.
