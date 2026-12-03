@@ -10,6 +10,9 @@ vi.mock("../src/lib/clients", () => ({
   FAVORITOS_TABLE: "favoritos",
   INDICE_RECETA_ID: "recetaId-index",
   INDICE_ACTOR_KEY: "actorKey-index",
+  SEGUIDOS_TABLE: "seguidos",
+  INDICE_AUTOR_ID: "autorId-index",
+  INDICE_USUARIO_ID: "usuarioId-index",
 }));
 
 import { handler as actualizar } from "../src/handlers/actualizar";

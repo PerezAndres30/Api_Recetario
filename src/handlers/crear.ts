@@ -5,6 +5,7 @@ import { ddb, TABLE } from "../lib/clients";
 import { HttpError, json, parseBody, withErrors } from "../lib/http";
 import { exigirCocinero } from "../lib/permisos";
 import { buscarReceta } from "../lib/recetas";
+import { buscarUsuarioPorId } from "../lib/usuarios";
 import { aRespuesta, crearInput, type Receta } from "../lib/schema";
 
 // POST /recetas  (exige token; la receta es pública desde que se guarda)
@@ -17,10 +18,20 @@ export const handler = withErrors(async (event) => {
     throw new HttpError(409, "Ya existe una receta con ese id");
   }
 
+  // El nombre del autor se guarda con la receta para mostrarlo sin consultar usuarios en cada lectura.
+  // Si no se puede resolver, la receta se crea igual (autorNombre = null).
+  const autorNombre = await buscarUsuarioPorId(userId)
+    .then((u) => u?.nombre ?? null)
+    .catch((err) => {
+      console.warn("No se pudo resolver el nombre del autor", err);
+      return null;
+    });
+
   const ahora = new Date().toISOString();
   const receta: Receta = {
     ...datos,
     userId,
+    autorNombre,
     recetaId: recetaId ?? randomUUID(),
     likesCount: 0,
     tituloBusqueda: datos.titulo.toLowerCase(),

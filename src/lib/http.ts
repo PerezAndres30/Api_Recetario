@@ -173,6 +173,12 @@ export function getRecetaId(event: Event): string {
   return r.data;
 }
 
+export function getAutorId(event: Event): string {
+  const r = uuid.safeParse(event.pathParameters?.autorId);
+  if (!r.success) throw new HttpError(400, "El id del cocinero no es válido");
+  return r.data;
+}
+
 export function parseBody<T extends z.ZodTypeAny>(event: Event, schema: T): z.output<T> {
   if (!event.body) throw new HttpError(400, "Falta el cuerpo de la petición");
   let raw: unknown;

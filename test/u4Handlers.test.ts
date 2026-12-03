@@ -33,6 +33,8 @@ vi.mock("../src/lib/clients", () => ({
   INDICE_RECETA_ID: "recetaId-index",
   INDICE_ACTOR_KEY: "actorKey-index",
   INDICE_USUARIO_ID: "usuarioId-index",
+  SEGUIDOS_TABLE: "seguidos",
+  INDICE_AUTOR_ID: "autorId-index",
 }));
 
 import { handler as contactoCrear } from "../src/handlers/contactoCrear";

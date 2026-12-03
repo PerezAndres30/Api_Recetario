@@ -12,6 +12,7 @@ export const LIKES_TABLE = process.env.LIKES_TABLE as string;
 export const FAVORITOS_TABLE = process.env.FAVORITOS_TABLE as string;
 export const CONTACTO_TABLE = process.env.CONTACTO_TABLE as string;
 export const DISPOSITIVOS_TABLE = process.env.DISPOSITIVOS_TABLE as string;
+export const SEGUIDOS_TABLE = process.env.SEGUIDOS_TABLE as string;
 
 /** Índice secundario de la tabla de recetas y favoritos: relaciona por recetaId. */
 export const INDICE_RECETA_ID = "recetaId-index";
@@ -21,3 +22,6 @@ export const INDICE_ACTOR_KEY = "actorKey-index";
 
 /** Índice secundario de la tabla de usuarios: permite consultar perfil por usuarioId. */
 export const INDICE_USUARIO_ID = "usuarioId-index";
+
+/** Índice secundario de la tabla de seguidos: permite contar los seguidores de un cocinero. */
+export const INDICE_AUTOR_ID = "autorId-index";

@@ -46,6 +46,7 @@ Globals:
         FAVORITOS_TABLE: !Ref FavoritosTable
         CONTACTO_TABLE: !Ref ContactoTable
         DISPOSITIVOS_TABLE: !Ref DispositivosTable
+        SEGUIDOS_TABLE: !Ref SeguidosTable
         FCM_SERVICE_ACCOUNT_JSON: !Ref FcmServiceAccountJson
         JWT_SECRET: !Ref JwtSecret
         CLOUDINARY_CLOUD_NAME: !Ref CloudinaryCloudName
@@ -169,6 +170,28 @@ Resources:
           Projection:
             ProjectionType: KEYS_ONLY
 
+  SeguidosTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: seguidorId
+          AttributeType: S
+        - AttributeName: autorId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: seguidorId
+          KeyType: HASH
+        - AttributeName: autorId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: autorId-index
+          KeySchema:
+            - AttributeName: autorId
+              KeyType: HASH
+          Projection:
+            ProjectionType: KEYS_ONLY
+
   # ------------------------------------------------------------------- API
   Api:
     Type: AWS::Serverless::HttpApi
@@ -189,6 +212,8 @@ Resources:
       CodeUri: .
       Handler: listar.handler
       Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref SeguidosTable
         - DynamoDBReadPolicy:
             TableName: !Ref RecetasTable
         - DynamoDBReadPolicy:
@@ -217,6 +242,8 @@ Resources:
       Handler: obtener.handler
       Policies:
         - DynamoDBReadPolicy:
+            TableName: !Ref SeguidosTable
+        - DynamoDBReadPolicy:
             TableName: !Ref RecetasTable
         - DynamoDBReadPolicy:
             TableName: !Ref LikesTable
@@ -243,6 +270,8 @@ Resources:
       CodeUri: .
       Handler: crear.handler
       Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UsuariosTable
         - DynamoDBCrudPolicy:
             TableName: !Ref RecetasTable
       Events:
@@ -418,6 +447,8 @@ Resources:
       CodeUri: .
       Handler: favoritosListar.handler
       Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref SeguidosTable
         - DynamoDBCrudPolicy:
             TableName: !Ref FavoritosTable
         - DynamoDBReadPolicy:
@@ -490,6 +521,103 @@ Resources:
         Target: es2022
         Sourcemap: true
         EntryPoints: [src/handlers/favoritoQuitar.ts]
+
+  # ------------------------------------------------ Seguimiento de cocineros
+  SeguirCocineroFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: seguirCocinero.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+          TableName: !Ref SeguidosTable
+        - DynamoDBReadPolicy:
+          TableName: !Ref UsuariosTable
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /cocineros/{autorId}/seguir
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/seguirCocinero.ts]
+
+  DejarSeguirCocineroFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: dejarSeguirCocinero.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+          TableName: !Ref SeguidosTable
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /cocineros/{autorId}/seguir
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/dejarSeguirCocinero.ts]
+
+  SeguimientoEstadoFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: seguimientoEstado.handler
+      Policies:
+        - DynamoDBReadPolicy:
+          TableName: !Ref SeguidosTable
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /cocineros/{autorId}/seguimiento
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/seguimientoEstado.ts]
+
+  SeguidosListarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: seguidosListar.handler
+      Policies:
+        - DynamoDBReadPolicy:
+          TableName: !Ref SeguidosTable
+        - DynamoDBReadPolicy:
+          TableName: !Ref UsuariosTable
+      Events:
+        Http:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /seguidos
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/seguidosListar.ts]
 
   # ------------------------------------------------------- Auth (rutas públicas)
   RegistrarFunction:
