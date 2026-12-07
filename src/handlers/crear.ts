@@ -76,7 +76,7 @@ async function avisarSeguidores(receta: Receta): Promise<void> {
           `${receta.autorNombre ?? "Un cocinero que sigues"} publicó una receta`,
           receta.titulo,
           { recetaId: receta.recetaId, tipo: "NUEVA_RECETA" },
-          "recomendaciones",
+          "nuevas_recetas",
         ),
       ),
     );

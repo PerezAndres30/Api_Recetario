@@ -354,8 +354,13 @@ Usa la misma plantilla en cada despliegue (`template.yaml` o `template-learner-l
 
 | Evento | Destinatario | `data` de la notificación | Canal Android |
 |---|---|---|---|
-| Alguien da like a una receta | Autor de la receta (si no es el mismo usuario) | `{ tipo: "LIKE", recetaId }` | `likes` |
-| Un cocinero publica una receta (`POST /recetas`) | Cada seguidor del cocinero | `{ tipo: "NUEVA_RECETA", recetaId }` | `recomendaciones` |
+| Alguien da like a una receta | Autor de la receta (si no es el mismo usuario) | `{ tipo: "LIKE", recetaId, titulo, cuerpo, canal, targetUserId }` | `likes` |
+| Un cocinero publica una receta (`POST /recetas`) | Cada seguidor del cocinero | `{ tipo: "NUEVA_RECETA", recetaId, titulo, cuerpo, canal, targetUserId }` | `nuevas_recetas` |
+
+**Los mensajes son solo de datos** (sin bloque `notification`): la app los recibe siempre en `onMessageReceived`, incluso en segundo
+plano, y construye la notificación con `titulo`, `cuerpo` y `canal`. `targetUserId` indica a qué usuario va dirigido; si no coincide con la
+sesión actual del teléfono, la app debe descartarlo. **Un token FCM pertenece a un solo usuario**: `POST /devices` se lo quita a la cuenta
+anterior (requiere el índice `fcmToken-index`, incluido en las plantillas).
 
 La app debe usar `tipo` y `recetaId` para abrir la pantalla correspondiente al tocar la notificación. Los tokens que FCM reporta como
 caducados o inválidos se desasocian automáticamente. Un fallo de FCM **nunca** interrumpe la acción principal (el like o la receta se guardan igual).

@@ -18,6 +18,7 @@ vi.mock("../src/lib/clients", () => ({
   SEGUIDOS_TABLE: "seguidos-test",
   INDICE_AUTOR_ID: "autorId-index",
   INDICE_USUARIO_ID: "usuarioId-index",
+  INDICE_FCM_TOKEN: "fcmToken-index",
 }));
 
 // Firebase Admin SDK simulado: nunca se contacta a Google en las pruebas.
@@ -120,9 +121,16 @@ describe("Dispositivos y notificaciones push (FCM con Firebase Admin SDK)", () =
     expect(enviados).toBe(1);
     const mensaje = enviarMulticast.mock.calls[0]![0];
     expect(mensaje.tokens).toEqual(["token-aaaaaaaaaaaa"]);
-    expect(mensaje.notification).toEqual({ title: "¡Nuevo me gusta en tu receta!", body: 'A alguien le gustó "Pastel"' });
-    expect(mensaje.data).toEqual({ recetaId: "r-1", tipo: "LIKE" });
-    expect(mensaje.android.notification.channelId).toBe("likes");
+    expect(mensaje.notification).toBeUndefined(); // solo datos: la app decide si lo muestra
+    expect(mensaje.data).toEqual({
+      recetaId: "r-1",
+      tipo: "LIKE",
+      titulo: "¡Nuevo me gusta en tu receta!",
+      cuerpo: 'A alguien le gustó "Pastel"',
+      canal: "likes",
+      targetUserId: "autor-1",
+    });
+    expect(mensaje.android.priority).toBe("high");
     // La clave privada se normaliza (saltos de línea escapados en la variable de entorno).
     const credencial = initializeAppMock.mock.calls[0]![0] as { credential: { privateKey: string } };
     expect(credencial.credential.privateKey).toContain("\nabc\n");
@@ -150,5 +158,34 @@ describe("Dispositivos y notificaciones push (FCM con Firebase Admin SDK)", () =
     const enviados = await enviarNotificacionFcm("u1", "t", "c");
     expect(enviados).toBe(1);
     expect([...tokens]).toEqual(["token-vigente-0001"]);
+  });
+
+  it("un token FCM pertenece a un solo usuario: al registrarlo en otra cuenta se quita de la anterior", async () => {
+    const duenos = new Map<string, string>(); // fcmToken -> userId
+    ddbMock.send.mockImplementation(async (cmd: { constructor: { name: string }; input: Record<string, any> }) => {
+      const { input } = cmd;
+      switch (cmd.constructor.name) {
+        case "PutCommand":
+          duenos.set(input.Item.fcmToken, input.Item.userId);
+          return {};
+        case "DeleteCommand":
+          if (duenos.get(input.Key.fcmToken) === input.Key.userId) duenos.delete(input.Key.fcmToken);
+          return {};
+        case "QueryCommand":
+          return input.IndexName === "fcmToken-index"
+            ? { Items: duenos.has(input.ExpressionAttributeValues[":t"]) ? [{ userId: duenos.get(input.ExpressionAttributeValues[":t"]) }] : [] }
+            : { Items: [] };
+        default:
+          return {};
+      }
+    });
+    const token = "token-del-telefono-0001";
+    await fcmRegistrar(evento({ token: crearToken("ana"), body: { token } }));
+    expect(duenos.get(token)).toBe("ana");
+    await fcmRegistrar(evento({ token: crearToken("beto"), body: { token } }));
+    expect(duenos.get(token)).toBe("beto");
+    expect(duenos.size).toBe(1);
+    await fcmRegistrar(evento({ token: crearToken("beto"), body: { token } })); // idempotente
+    expect(duenos.get(token)).toBe("beto");
   });
 });
