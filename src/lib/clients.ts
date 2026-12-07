@@ -25,3 +25,6 @@ export const INDICE_USUARIO_ID = "usuarioId-index";
 
 /** Índice secundario de la tabla de seguidos: permite contar los seguidores de un cocinero. */
 export const INDICE_AUTOR_ID = "autorId-index";
+
+/** Índice de DispositivosTable por token: permite que un token FCM pertenezca a un solo usuario. */
+export const INDICE_FCM_TOKEN = "fcmToken-index";

@@ -69,7 +69,7 @@ describe("Evento de negocio: un cocinero publica una receta", () => {
     expect(cuerpoMsg).toBe("Pozole rojo");
     expect(data).toMatchObject({ tipo: "NUEVA_RECETA" });
     expect(data.recetaId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(canal).toBe("recomendaciones");
+    expect(canal).toBe("nuevas_recetas");
   });
 
   it("si FCM falla, la receta se crea igual (201)", async () => {

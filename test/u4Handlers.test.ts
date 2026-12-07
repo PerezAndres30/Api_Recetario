@@ -35,6 +35,7 @@ vi.mock("../src/lib/clients", () => ({
   INDICE_USUARIO_ID: "usuarioId-index",
   SEGUIDOS_TABLE: "seguidos",
   INDICE_AUTOR_ID: "autorId-index",
+  INDICE_FCM_TOKEN: "fcmToken-index",
 }));
 
 import { handler as contactoCrear } from "../src/handlers/contactoCrear";

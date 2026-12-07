@@ -4,7 +4,7 @@ import { DISPOSITIVOS_TABLE } from "./clients";
 import { desasociarTokenFcm, listarTokensFcm } from "./dispositivos";
 
 /** Canales de notificación que crea la app Android (AndroidNotificador). */
-export type CanalAndroid = "likes" | "recomendaciones";
+export type CanalAndroid = "likes" | "recomendaciones" | "nuevas_recetas";
 
 interface ServiceAccount {
   project_id: string;
@@ -60,7 +60,7 @@ function obtenerApp(): App | null {
 }
 
 /**
- * Envía una notificación push con Firebase Admin SDK a todos los dispositivos asociados al usuario.
+ * Envía una notificación push (mensaje solo de datos) con Firebase Admin SDK a todos los dispositivos asociados al usuario.
  * Devuelve cuántos envíos tuvieron éxito. Sin credenciales configuradas devuelve 0 sin fallar.
  * Los tokens que FCM reporta como inválidos o caducados se desasocian automáticamente.
  */
@@ -77,12 +77,13 @@ export async function enviarNotificacionFcm(
   const tokens = await listarTokensFcm(userId);
   if (tokens.length === 0) return 0;
 
+  // Mensaje solo de datos (sin bloque "notification"): la app siempre lo recibe en onMessageReceived, también con
+  // la app en segundo plano, y decide si mostrarlo según la sesión actual. "targetUserId" dice a quién va dirigido,
+  // para que un teléfono que cambió de cuenta nunca muestre avisos privados de otra persona.
   const respuesta = await getMessaging(app).sendEachForMulticast({
     tokens,
-    notification: { title: titulo, body: cuerpo },
-    // La app usa "tipo" y "recetaId" para abrir la pantalla correspondiente al tocar la notificación.
-    data,
-    android: { priority: "high", notification: { channelId: canal } },
+    data: { ...data, titulo, cuerpo, canal, targetUserId: userId },
+    android: { priority: "high" },
   });
 
   await Promise.all(

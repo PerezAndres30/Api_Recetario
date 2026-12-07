@@ -125,6 +125,13 @@ Resources:
           KeyType: HASH
         - AttributeName: fcmToken
           KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: fcmToken-index
+          KeySchema:
+            - AttributeName: fcmToken
+              KeyType: HASH
+          Projection:
+            ProjectionType: KEYS_ONLY
 
   LikesTable:
     Type: AWS::DynamoDB::Table
